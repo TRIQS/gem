@@ -206,7 +206,7 @@ def calc_Fermi(x):
         # This one is used to stablize selective Mott, but would lead to suprious OSMT if temperature is too high.
         #f.append(1./(1+np.exp(500*xx)))
         # This one is important to get the correct phase diagram (especially for criyical t2/t1), but not stable in OSMP.
-        if abs(xx)<50:
+        if abs(xx)<=50:
             f.append(1./(1+np.exp(xx)))
         elif xx< -50:
             f.append(1)
