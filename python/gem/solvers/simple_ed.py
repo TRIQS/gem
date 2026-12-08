@@ -42,6 +42,8 @@ from ..mpi import MPI, MPI_SUM as _MPI_SUM, resolve_comm
 #            Memory per sector drops from O(dim*norb^2) to O(dim), at a few
 #            times the cost per matvec. Requires num_eig at T>0 for any sector
 #            reaching dense_cutoff, and does not support the spin penalties.
+# full_ham : Store the full Hamiltonian as a sparse matrix instead of its upper
+#            triangle (default False): twice the memory for H, faster matvecs.
 # mf_lookup_max_norb : In matrix-free mode, build a direct Fock-state lookup
 #            table of 2^norb entries when norb is at most this (default 22),
 #            otherwise fall back to a binary search per applied term.
@@ -312,6 +314,8 @@ class SimpleED(gemSolver):
             return
 
         if(verbose > 1): print('one-body + two-body')
+        full = self.solver_params.get('full_ham', False)
+        tri  = (lambda A: A) if full else triu
         self.Ham_list = []
         self.Ham = None   # free the previous Hamiltonian before building the new one
         for s in range(self.nloc):
@@ -324,14 +328,14 @@ class SimpleED(gemSolver):
 
             # add only the penalties switched on: a zero coefficient would
             # still drag its operator's dtype into Ham (Sy is complex)
-            Ham_s = (self._build_one_body(self.h1e, hsize_s, denmat_op_s, upper=True)
-                     + triu(self.Htwo_list[s]))
+            Ham_s = (self._build_one_body(self.h1e, hsize_s, denmat_op_s, upper=not full)
+                     + tri(self.Htwo_list[s]))
             if spin_pen or sz_pen or sx_pen or sy_pen: self._spin_ops(s)
-            if spin_pen: Ham_s = Ham_s + spin_pen * triu(self.S2_list[s])
+            if spin_pen: Ham_s = Ham_s + spin_pen * tri(self.S2_list[s])
             for pen, op in ((sz_pen, self.Sz_list[s]), (sx_pen, self.Sx_list[s]),
                             (sy_pen, self.Sy_list[s])):
-                if pen: Ham_s = Ham_s + pen * triu(op.dot(op))
-            self.Ham_list.append(UpperHermitian(Ham_s))
+                if pen: Ham_s = Ham_s + pen * tri(op.dot(op))
+            self.Ham_list.append(Ham_s if full else UpperHermitian(Ham_s))
 
 
         # single-sector backward compat
